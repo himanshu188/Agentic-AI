@@ -79,3 +79,4 @@ psycopg2-binary
 scikit-learn
 
 Wikipedia
+Faker

@@ -4,7 +4,106 @@ import base64
 import html
 import os
 from openai import OpenAI
+import sqlite3
+import random
+from datetime import datetime, timedelta
+from faker import Faker
 
+def create_transactions_db(db_path='products.db', num_products=20, num_transactions=500):
+    if os.path.exists(db_path):
+        os.remove(db_path)
+
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+
+    cursor.execute('''
+    CREATE TABLE transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER,
+        product_name TEXT,
+        brand TEXT,
+        category TEXT,
+        color TEXT,
+        action TEXT,
+        qty_delta INTEGER,
+        unit_price REAL,
+        notes TEXT,
+        ts DATETIME
+    )
+    ''')
+
+    fake = Faker()
+    products = []
+    for _ in range(num_products):
+        products.append({
+            'product_id': fake.unique.random_number(digits=5),
+            'product_name': fake.word().capitalize() + ' ' + fake.word(),
+            'brand': fake.company(),
+            'category': fake.word(),
+            'color': fake.color_name(),
+        })
+
+    for _ in range(num_transactions):
+        product = random.choice(products)
+        action = random.choices(['insert', 'restock', 'sale', 'price_update'], weights=[5, 10, 80, 5], k=1)[0]
+        
+        if action == 'sale':
+            qty_delta = -random.randint(1, 5)
+            unit_price = round(random.uniform(10, 200), 2)
+        elif action == 'restock':
+            qty_delta = random.randint(5, 20)
+            unit_price = None
+        elif action == 'insert':
+            qty_delta = random.randint(50, 100)
+            unit_price = round(random.uniform(10, 200), 2)
+        else: # price_update
+            qty_delta = 0
+            unit_price = round(random.uniform(10, 200), 2)
+
+        ts = datetime.now() - timedelta(days=random.randint(0, 365))
+        
+        notes = fake.sentence()
+
+        cursor.execute('''
+        INSERT INTO transactions (product_id, product_name, brand, category, color, action, qty_delta, unit_price, notes, ts)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (product['product_id'], product['product_name'], product['brand'], product['category'], product['color'], action, qty_delta, unit_price, notes, ts.strftime('%Y-%m-%d %H:%M:%S')))
+
+    conn.commit()
+    conn.close()
+    print(f"SQLite database '{db_path}' created with a single 'transactions' table (event-sourced).")
+
+
+def get_schema(db_path):
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
+    tables = cursor.fetchall()
+    
+    schema = ""
+    for table_name in tables:
+        table_name = table_name[0]
+        schema += f"table name: {table_name}\n"
+        cursor.execute(f"PRAGMA table_info({table_name});")
+        columns = cursor.fetchall()
+        for col in columns:
+            schema += f"{col[1]} ({col[2]})\n"
+    
+    conn.close()
+    return schema
+
+def execute_sql(sql_query, db_path='products.db'):
+    # Remove markdown backticks if present
+    sql_query = sql_query.strip()[6:-3].strip()
+
+    conn = sqlite3.connect(db_path)
+    try:
+        df = pd.read_sql_query(sql_query, conn)
+        return df
+    except Exception as e:
+        return pd.DataFrame([{'error': str(e)}])
+    finally:
+        conn.close()
 
 def print_html(content, title=None, is_image=False):
     """
