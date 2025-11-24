@@ -248,3 +248,68 @@ def image_anthropic_call(model_name, prompt, media_type, b64):
     )
 
     return response.content[0].text
+
+def pretty_print_chat_completion(response):
+    """
+    Pretty-print the steps and results of a chat completion with tool calls.
+    Displays:
+      - LLM tool call(s) (function name and arguments)
+      - Tool response(s) (function name and return value)
+      - Final assistant message
+      - Tool sequence
+    """
+    from IPython.display import display, HTML
+    import json
+    html = ""
+    # 1. Extract tool calls (if any)
+    message = response.choices[0].message
+    tool_calls = response.choices[0].intermediate_messages[0].tool_calls
+    tool_sequence = []
+    if tool_calls:
+        for tool_call in tool_calls:
+            func_name = tool_call.function.name
+            args = tool_call.function.arguments
+            tool_sequence.append(func_name)
+            # Pretty print arguments
+            try:
+                args_str = json.dumps(json.loads(args), indent=2)
+            except Exception:
+                args_str = str(args)
+            html += f"""
+            <div style="border-left: 4px solid #444; margin: 10px 0; padding: 10px; background: #f0f0f0;">
+                <strong style="color:#222;">🧠 LLM Action:</strong> <code>{func_name}</code>
+                <pre style="color:#000; font-size:13px;">{args_str}</pre>
+            </div>
+            """
+            # Tool response (if available)
+            # (You may need to extract this from a follow-up message or from the response object)
+            # For now, placeholder:
+            tool_response = None  # <-- You would extract this from the response/messages
+            if tool_response is not None:
+                try:
+                    tool_response_str = json.dumps(tool_response, indent=2)
+                except Exception:
+                    tool_response_str = str(tool_response)
+                html += f"""
+                <div style="border-left: 4px solid #007bff; margin: 10px 0; padding: 10px; background: #eef6ff;">
+                    <strong style="color:#222;">🔧 Tool Response:</strong> <code>{func_name}</code>
+                    <pre style="color:#000; font-size:13px;">{tool_response_str}</pre>
+                </div>
+                """
+    # 2. Final assistant message
+    if message.content:
+        html += f"""
+        <div style="border-left: 4px solid #28a745; margin: 20px 0; padding: 10px; background: #eafbe7;">
+            <strong style="color:#222;">✅ Final Assistant Message:</strong>
+            <p style="color:#000;">{message.content}</p>
+        </div>
+        """
+    # 3. Tool sequence
+    if tool_sequence:
+        html += f"""
+        <div style="border-left: 4px solid #666; margin: 20px 0; padding: 10px; background: #f8f9fa;">
+            <strong style="color:#222;">🧭 Tool Sequence:</strong>
+            <p style="color:#000;">{', '.join(tool_sequence)}</p>
+        </div>
+        """
+    display(HTML(html))
